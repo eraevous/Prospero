@@ -54,3 +54,7 @@ None yet: the comparison is the point, and Arm A is missing. Arm B meets every p
 handoff with one external binary and no template. The open question Arm A answers is whether a mature theme
 looks better enough to justify Quarto's size (a bundled pandoc, Deno and Dart Sass) — attractiveness, which
 determinism doesn't establish (API Kate's review: the ChatGPT API reviewer, an independent review by a different model family).
+
+## Decision briefs
+
+The [decision-brief profile](decision_brief/README.md) styles paired evidence and conditional scenarios for interactive HTML and a printable report. It shares the visual scale, hierarchy and labels across both formats.
