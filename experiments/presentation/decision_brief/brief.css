@@ -8,8 +8,7 @@
 .pr-comparison td:last-child { width: 25%; color: var(--pr-accent); white-space: nowrap; }
 .pr-axis { position: relative; display: inline-block; width: 48%; height: .8em; margin-left: .5rem; vertical-align: middle;
   background: linear-gradient(var(--pr-rule),var(--pr-rule)) center / 100% 1px no-repeat; }
-.pr-axis::before { content: ''; position:absolute; height:100%; border-left:1px solid var(--pr-muted); }
-.pr-axis::before { left:50%; }
+.pr-axis::before { content: ''; position:absolute; height:100%; border-left:1px solid var(--pr-muted); left:50%; }
 .pr-axis i { position:absolute; top:22%; height:56%; box-sizing:border-box; background:var(--pr-accent); }
 .pr-comparison tr[data-evidence=conditional] .pr-axis i { border:1px solid var(--pr-conditional); background: var(--pr-paper); }
 .pr-comparison tr[data-evidence=conditional] td:last-child { color:var(--pr-conditional); }
