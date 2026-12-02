@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import difflib
 import hashlib
+import json
 import re
 from dataclasses import dataclass, field
 
@@ -63,6 +64,23 @@ QUOTE_RE = re.compile(r'"([^"]+)"|“([^”]+)”')
 def sha256(text: str) -> str:
     """SHA-256 of the text's UTF-8 bytes, as hex."""
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def load_json(text: str):
+    """``json.loads``, with JSON nested too deeply to read reported as a
+    ``json.JSONDecodeError`` like any other unreadable JSON.
+
+    Python's decoder recurses once per level of nesting, so a spec, packet or
+    decision line made of a few thousand ``[`` raises ``RecursionError``,
+    which no caller expected: every command ended in a traceback, and one such
+    packet stopped ``history`` from reporting the rest. Every JSON file the
+    tool reads comes from the person's folder and can be damaged, so every
+    read goes through here (security pass, 2026-12-02).
+    """
+    try:
+        return json.loads(text)
+    except RecursionError:
+        raise json.JSONDecodeError("nested too deeply to read", text, 0) from None
 
 
 def line_of(text: str, offset: int) -> int:
