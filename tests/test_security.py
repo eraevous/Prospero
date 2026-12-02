@@ -240,6 +240,20 @@ class WriteErrorTest(PacketTestCase):
         self.read_only(self.home / "packets")
         self.assert_error_line(self.run_cli("review", packet), "can't write s.review.html")
 
+    # draft-spec writes through the same two helpers as build (_make_folder,
+    # _create_new), so its messages match build's (simplify pass, 2026-12-02).
+    def test_draft_spec_with_a_file_where_the_folder_should_be_is_an_error_line(self):
+        self.write("specs", "a file, not a folder\n")
+        self.assert_error_line(self.run_cli("draft-spec", "original.txt", "edition.txt", "--out", "specs/s.json"),
+                               "specs exists but is not a folder")
+
+    def test_draft_spec_into_a_read_only_folder_is_an_error_line(self):
+        (self.home / "specs").mkdir()
+        self.read_only(self.home / "specs")
+        self.assert_error_line(self.run_cli("draft-spec", "original.txt", "edition.txt", "--out", "specs/s.json"),
+                               "can't write s.json")
+        self.assertEqual(list((self.home / "specs").iterdir()), [])
+
 
     def test_a_note_with_a_line_break_cannot_add_a_decision_line_to_history(self):
         packet = self._built_packet()

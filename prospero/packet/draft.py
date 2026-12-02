@@ -34,7 +34,7 @@ import json
 from pathlib import Path
 
 from .build import QUOTE_RE, _covered, _differences, _find_span, _overlaps, _word_spans
-from .record import RecordError, _create_new, _outside_repo
+from .record import _create_new, _make_folder, _outside_repo
 
 
 # How far (in characters) the fine-grained search below may widen a snippet
@@ -195,13 +195,6 @@ def write_spec(spec: dict, out_path: Path) -> Path:
     and never inside this repository."""
     folder = _outside_repo(out_path.parent)
     path = folder / out_path.name
-    try:
-        folder.mkdir(parents=True, exist_ok=True)
-    except OSError as error:
-        # A symlink loop or a file where the folder should be: refuse cleanly.
-        raise RecordError(f"can't create {folder}: {error}") from error
-    try:
-        _create_new(path, json.dumps(spec, ensure_ascii=False, indent=2) + "\n", "choose another name")
-    except OSError as error:
-        raise RecordError(f"can't write {path.name}: {error}") from error
+    _make_folder(folder)
+    _create_new(path, json.dumps(spec, ensure_ascii=False, indent=2) + "\n", "choose another name")
     return path
