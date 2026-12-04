@@ -27,7 +27,7 @@ import json
 import sys
 from pathlib import Path
 
-from .build import SpecError, build_packet, sha256
+from .build import SpecError, build_packet, load_json, sha256
 from .draft import draft_spec, write_spec
 from .lineage import LineageError, history, parent_ref, render_history
 from .review import original_status, write_review
@@ -81,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
                   " before build")
             return 0
         if args.command == "build":
-            spec = json.loads(source.read(args.spec))
+            spec = load_json(source.read(args.spec))
             # One spelling per original, so history finds every packet for it.
             original = source.canonical(args.original)
             parent = parent_ref(source, args.parent, original) if args.parent else None
@@ -108,12 +108,12 @@ def main(argv: list[str] | None = None) -> int:
             packet_path = source.path_of(args.packet)
             packet_text = source.read(args.packet)
             path = write_review(packet_text, source.canonical(args.packet), packet_path.parent, source)
-            packet = json.loads(packet_text)
+            packet = load_json(packet_text)
             fresh, status = original_status(packet, source)
             print(f"wrote {path.name}; checks {'passed' if packet.get('ok') else 'FAILED'}; {status}")
             return 0 if packet.get("ok") and fresh else 1
         packet_text = source.read(args.packet)
-        packet_dict = json.loads(packet_text)
+        packet_dict = load_json(packet_text)
         entry = record_decision(home, packet_dict, source, args.decision, args.by, args.note,
                                 packet_name=args.packet, packet_sha256=sha256(packet_text))
         print(f"recorded {entry['decision']} by {entry['by']} at {entry['at']}")

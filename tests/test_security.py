@@ -36,6 +36,14 @@ recorded, for example an "accept by Zach"; a decider with a terminal escape
 erased part of its own line on screen. ``history`` now writes control
 characters as visible escapes, and ``decide`` refuses a decider that has any.
 
+Security pass, 2026-12-02 (idle work): JSON nested too deeply. Python's
+decoder recurses once per level, so a spec, packet or decision line of a few
+thousand ``[`` ended ``build``, ``review``, ``decide`` and ``history`` in a
+``RecursionError`` traceback; in ``history`` one such packet hid every other
+packet and decision. Every JSON read now goes through ``build.load_json``,
+which reports it as unreadable JSON: one error line for a command, one listed
+problem in ``history``.
+
 All text is invented for these tests (synthetic); none of it is anyone's
 writing (DEC-183, DEC-184).
 """
@@ -284,6 +292,56 @@ class WriteErrorTest(PacketTestCase):
         from prospero.packet.record import shown
         for text in ("Zoë", "a—b “c”", "名前", "👩‍💻", ""):
             self.assertEqual(shown(text), text)
+
+
+class DeeplyNestedJsonTest(PacketTestCase):
+    # Far past Python's recursion limit (1000 by default), and small on disk.
+    NESTED = "[" * 100_000 + "]" * 100_000
+    run_cli = SecurityPassTest.run_cli
+
+    def assert_one_error_line(self, result):
+        code, out, err = result
+        self.assertEqual(code, 1)
+        self.assertNotIn("Traceback", out + err)
+        self.assertEqual(err.count("\n"), 1, err)
+        self.assertIn("nested too deeply", err)
+
+    def test_build_with_a_deeply_nested_spec_is_an_error_line(self):
+        self.write("spec.json", self.NESTED)
+        self.assert_one_error_line(
+            self.run_cli("build", "original.txt", "edition.txt", "spec.json", "--stem", "p1"))
+        self.assertFalse((self.home / "packets").exists())
+
+    def test_review_and_decide_with_a_deeply_nested_packet_are_error_lines(self):
+        (self.home / "packets").mkdir()
+        self.write("packets/bad.packet.json", self.NESTED)
+        self.assert_one_error_line(self.run_cli("review", "packets/bad.packet.json"))
+        self.assert_one_error_line(self.run_cli("decide", "packets/bad.packet.json", "accept", "--by", "tester"))
+        self.assertFalse((self.home / "decisions.jsonl").exists())
+
+    def test_build_with_a_deeply_nested_parent_is_an_error_line(self):
+        (self.home / "packets").mkdir()
+        self.write("packets/bad.packet.json", self.NESTED)
+        self.write("spec.json", json.dumps(SPEC))
+        self.assert_one_error_line(self.run_cli("build", "original.txt", "edition.txt", "spec.json",
+                                                "--stem", "p1", "--parent", "packets/bad.packet.json"))
+
+    def test_history_lists_a_deeply_nested_packet_and_log_line_as_problems(self):
+        self.write("spec.json", json.dumps(SPEC))
+        code, _, err = self.run_cli("build", "original.txt", "edition.txt", "spec.json", "--stem", "good")
+        self.assertEqual(code, 0, err)
+        self.write("packets/bad.packet.json", self.NESTED)
+        self.write("decisions.jsonl", self.NESTED + "\n")
+        code, out, err = self.run_cli("history", "original.txt", "--json")
+        self.assertEqual(code, 1)
+        self.assertNotIn("Traceback", out + err)
+        result = json.loads(out)
+        problems = "\n".join(result["problems"])
+        self.assertIn("bad.packet.json: unreadable packet", problems)
+        self.assertIn("decisions.jsonl line 1: unreadable", problems)
+        self.assertIn("nested too deeply", problems)
+        # The good packet is still listed: one damaged file hides nothing else.
+        self.assertIn("good.packet.json", out)
 
 
 if __name__ == "__main__":

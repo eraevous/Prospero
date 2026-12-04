@@ -29,7 +29,6 @@ Every piece of text from the packet is HTML-escaped before it is written.
 from __future__ import annotations
 
 import html
-import json
 import os
 import shlex
 import tempfile
@@ -38,7 +37,7 @@ from pathlib import Path
 # _covered is the builder's own coverage test (the union of labelled spans),
 # so a word the checks accept is never marked unlabelled here (Codex on #10).
 from .build import (_CHANGE_FIELDS, KINDS, PACKET_FORMAT, QUOTE_RE, _covered, _differences, _find_span,
-                    _type_name, sha256)
+                    _type_name, load_json, sha256)
 from .record import PACKET_SUFFIX, RecordError, _make_folder, _outside_repo
 from .sources import Source, SourceError
 
@@ -370,7 +369,7 @@ def write_review(packet_text: str, packet_name: str, out_dir: str | Path, source
     contains the original's text), never into this repository, and never
     through a symlink.
     """
-    packet = json.loads(packet_text)
+    packet = load_json(packet_text)
     page = render_review(packet, packet_name, source)
     stem = Path(packet_name).name
     stem = stem[: -len(PACKET_SUFFIX)] if stem.endswith(PACKET_SUFFIX) else Path(stem).stem

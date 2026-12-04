@@ -30,7 +30,7 @@ import json
 import os
 from dataclasses import dataclass, field
 
-from .build import sha256
+from .build import load_json, sha256
 from .record import DECISION_LOG, DECISIONS, PACKET_SUFFIX, shown
 from .sources import Source, SourceError
 
@@ -106,7 +106,7 @@ def parent_ref(source: Source, parent_name: str, original_name: str) -> dict:
     original_name = _canonical(source, original_name)
     text = source.read(parent_name)
     try:
-        parent_original, _, _ = _packet_fields(json.loads(text))
+        parent_original, _, _ = _packet_fields(load_json(text))
     except (json.JSONDecodeError, ValueError) as error:
         raise LineageError(f"{parent_name} is not a packet: {error}") from error
     if not _same_original(source, parent_original["name"], original_name):
@@ -210,7 +210,7 @@ def _read_packets(source: Source, original: str, problems: list[str]) -> dict[st
             continue  # the same file reached by two spellings
         try:
             text = source.read(name)
-            data = json.loads(text)
+            data = load_json(text)
             data_original, edition, parent = _packet_fields(data)
         except (SourceError, OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as error:
             # OSError: a listed packet that can't be opened (Codex review on #9)
@@ -344,7 +344,7 @@ def _read_decisions(source: Source, original: str, nodes: dict[str, Node], probl
             continue
         where = f"{DECISION_LOG} line {number}"
         try:
-            entry = json.loads(line)
+            entry = load_json(line)
         except json.JSONDecodeError as error:
             problems.append(f"{where}: unreadable ({error})")
             continue
