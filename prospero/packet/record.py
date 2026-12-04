@@ -59,6 +59,8 @@ def shown(text: str) -> str:
         else:
             out.append(f"\\u{ord(char):04x}")
     return "".join(out)
+
+
 DECISION_LOG = "decisions.jsonl"
 # A packet is written as <stem>.packet.json (and a .packet.md view). history
 # lists packets by this suffix and the review sheet strips it to name itself.
@@ -123,18 +125,13 @@ def write_packet(packet: Packet, out_dir: str | Path, stem: str) -> tuple[Path, 
     for path in (json_path, md_path):
         if os.path.lexists(path):
             raise RecordError(f"{path.name} already exists; use a new stem")
-    try:
-        _create_new(json_path, json.dumps(packet.to_dict(), ensure_ascii=False, indent=2) + "\n", "use a new stem")
-    except OSError as error:
-        raise RecordError(f"can't write {json_path.name}: {error.strerror or error}") from error
+    _create_new(json_path, json.dumps(packet.to_dict(), ensure_ascii=False, indent=2) + "\n", "use a new stem")
     try:
         _create_new(md_path, render_markdown(packet), "use a new stem")
-    except (OSError, RecordError) as error:
+    except RecordError:
         # Don't leave a lone .json: remove the one file made just above.
         json_path.unlink(missing_ok=True)
-        if isinstance(error, RecordError):
-            raise
-        raise RecordError(f"can't write {md_path.name}: {error.strerror or error}") from error
+        raise
     return json_path, md_path
 
 
@@ -158,6 +155,10 @@ def _create_new(path: Path, text: str, hint: str) -> None:
     (on Windows mode "x" alone follows one and creates its target; CI on #11);
     then mode "x", which creates or fails and never follows a link planted
     between the check and the write. ``hint`` ends the refusal message.
+
+    Every failure is a ``RecordError``, so callers need no ``OSError``
+    handling of their own: a taken name ends with ``hint``, anything else
+    (no permission, a full disk) reads ``can't write <name>: <reason>``.
     """
     if os.path.lexists(path):
         raise RecordError(f"{path.name} already exists; {hint}")
@@ -166,6 +167,8 @@ def _create_new(path: Path, text: str, hint: str) -> None:
             handle.write(text)
     except FileExistsError as error:
         raise RecordError(f"{path.name} already exists; {hint}") from error
+    except OSError as error:
+        raise RecordError(f"can't write {path.name}: {error.strerror or error}") from error
 
 
 def _open_log(folder: Path, original: Path | None):
