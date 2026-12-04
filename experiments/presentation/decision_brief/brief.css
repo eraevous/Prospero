@@ -1,0 +1,25 @@
+.pr-comparison { max-width: 100%; overflow-x: auto; }
+.pr-comparison table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.pr-comparison caption { color: var(--pr-muted); text-align: left; padding: .35rem 0 .7rem; }
+.pr-comparison th, .pr-comparison td { padding: .7rem .5rem; text-align: right; border-bottom: 1px solid var(--pr-rule); }
+.pr-comparison th:first-child { text-align: left; padding-left: 0; }
+.pr-comparison thead th { font-size: .84rem; color: var(--pr-muted); }
+.pr-comparison tbody th { font-weight: 600; }
+.pr-comparison td:last-child { width: 25%; color: var(--pr-accent); white-space: nowrap; }
+.pr-axis { position: relative; display: inline-block; width: 48%; height: .8em; margin-left: .5rem; vertical-align: middle;
+  background: linear-gradient(var(--pr-rule),var(--pr-rule)) center / 100% 1px no-repeat; }
+.pr-axis::before { content: ''; position:absolute; height:100%; border-left:1px solid var(--pr-muted); left:50%; }
+.pr-axis i { position:absolute; top:22%; height:56%; box-sizing:border-box; background:var(--pr-accent); }
+.pr-comparison tr[data-evidence=conditional] .pr-axis i { border:1px solid var(--pr-conditional); background: var(--pr-paper); }
+.pr-comparison tr[data-evidence=conditional] td:last-child { color:var(--pr-conditional); }
+.pr-reading { max-width: 68ch; line-height:1.55; text-wrap:pretty; }
+.pr-action { padding: .8rem 1rem; background:var(--pr-wash); border-inline-start:3px solid var(--pr-accent); color:var(--pr-ink); }
+@media (max-width: 38rem) {
+  .pr-axis { display:none; }
+  .pr-comparison th,.pr-comparison td {padding:.6rem .25rem;}
+  .pr-comparison td:last-child {width:auto;}
+}
+@media print {
+  .pr-comparison tr,.pr-action {break-inside:avoid}
+  .pr-comparison thead {display:table-header-group}
+}
