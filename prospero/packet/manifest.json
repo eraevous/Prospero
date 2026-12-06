@@ -19,6 +19,7 @@
       {
         "id": "packets",
         "kind": "folder",
+        "implementation": "prospero/packet/record.py:write_packet",
         "location": "<content folder>/packets/",
         "writes": ["<stem>.packet.json", "<stem>.packet.md"],
         "refuses": "any folder inside this repository"
@@ -26,7 +27,7 @@
       {
         "id": "draft-spec",
         "kind": "file (JSON)",
-        "implementation": "prospero/packet/draft.py:draft_spec",
+        "implementation": "prospero/packet/draft.py:draft_spec, write_spec",
         "location": "<content folder>/<path given with --out>",
         "writes": ["a spec skeleton: every difference as an unlabelled change, every quotation declared"],
         "refuses": "an existing file, a symlink, any path outside the content folder or inside this repository"
@@ -34,6 +35,7 @@
       {
         "id": "decisions",
         "kind": "append-only JSONL",
+        "implementation": "prospero/packet/record.py:record_decision",
         "location": "<content folder>/decisions.jsonl"
       },
       {
