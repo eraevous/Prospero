@@ -47,6 +47,13 @@ class Source:
     def read(self, name: str) -> str:  # pragma: no cover - interface only
         raise NotImplementedError
 
+    def canonical(self, name: str) -> str:
+        """The one spelling of ``name`` that records use, so two spellings of
+        the same text link to the same packet (Codex review on #9). A source
+        with no notion of equivalent spellings keeps names as given; a folder
+        folds ``./`` and ``..`` away (``FolderSource.canonical``)."""
+        return name
+
 
 class FolderSource(Source):
     """Read UTF-8 texts from one folder, refusing anything outside it.

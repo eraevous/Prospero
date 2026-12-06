@@ -39,20 +39,13 @@ PACKETS = "packets"
 HISTORY_FORMAT = "prospero.history/1"
 
 
-def _canonical(source: Source, name: str) -> str:
-    """The name a record should use for ``name`` (Codex review on #9: an
-    equivalent spelling such as ``./packets/x`` must link to the same packet).
-    Sources without ``canonical`` keep names as given."""
-    return source.canonical(name) if hasattr(source, "canonical") else name
-
-
 def _same_original(source: Source, stored: str, original: str) -> bool:
     """Whether a name stored in a record means ``original`` (already canonical).
     Codex review on #9: ``./original.txt`` and ``original.txt`` are one original,
     including in records written before names were canonicalised. A stored
     name that no longer resolves is compared as written."""
     try:
-        return _canonical(source, stored) == original
+        return source.canonical(stored) == original
     except SourceError:
         return stored == original
 
@@ -62,6 +55,12 @@ def _usable_name(value) -> bool:
     review on #9 at a8efb67: an empty name was silently dropped, and a NUL
     made path handling raise ``ValueError`` and abort history)."""
     return isinstance(value, str) and bool(value) and "\x00" not in value
+
+
+def _file_ref(part) -> bool:
+    """Whether ``part`` is a ``{"name", "sha256"}`` reference to a file: the
+    one shape a packet uses for its original, its edition and its parent."""
+    return isinstance(part, dict) and _usable_name(part.get("name")) and isinstance(part.get("sha256"), str)
 
 
 def _packet_fields(data) -> tuple[dict, dict, dict | None]:
@@ -83,13 +82,6 @@ def _packet_fields(data) -> tuple[dict, dict, dict | None]:
     return original, edition, parent
 
 
-def _file_ref(part) -> bool:
-    """Whether ``part`` is a ``{"name", "sha256"}`` reference to a file: the
-    one shape a packet uses for its original, its edition and its parent."""
-    return isinstance(part, dict) and _usable_name(part.get("name")) and isinstance(part.get("sha256"), str)
-
-
-
 class LineageError(Exception):
     """A revision could not be linked to the parent it names."""
 
@@ -102,8 +94,8 @@ def parent_ref(source: Source, parent_name: str, original_name: str) -> dict:
     where ``sha256`` is the hash of the parent file's text, so a later edit to
     the parent breaks the link visibly instead of silently.
     """
-    parent_name = _canonical(source, parent_name)
-    original_name = _canonical(source, original_name)
+    parent_name = source.canonical(parent_name)
+    original_name = source.canonical(original_name)
     text = source.read(parent_name)
     try:
         parent_original, _, _ = _packet_fields(json.loads(text))
@@ -202,7 +194,7 @@ def _read_packets(source: Source, original: str, problems: list[str]) -> dict[st
         # (Codex review on #9: with packets/ a symlink inside the content
         # folder, the listed and canonical spellings differ).
         try:
-            name = _canonical(source, listed)
+            name = source.canonical(listed)
         except SourceError as error:
             problems.append(f"{listed}: unreadable packet ({error})")
             continue
@@ -235,7 +227,7 @@ def _check_links(source: Source, nodes: dict[str, Node], current: str, problems:
             continue
         parent_name, parent_hash = node.parent["name"], node.parent["sha256"]
         try:
-            parent_name = _canonical(source, parent_name)
+            parent_name = source.canonical(parent_name)
         except SourceError:
             problems.append(f"{name}: parent {parent_name} is missing")
             continue
@@ -298,7 +290,7 @@ def _match_packets(source: Source, entry: dict, has_packet: bool, nodes: dict[st
         # Since increment 2 a line names its packet: the name and the hash
         # must both match (Kate's review on #9).
         try:
-            named = _canonical(source, entry["packet"])
+            named = source.canonical(entry["packet"])
         except SourceError:
             named = entry["packet"]
         node = nodes.get(named)
@@ -388,7 +380,7 @@ def history(source: Source, original: str) -> History:
     Raises ``SourceError`` if the original itself can't be read.
     """
     problems: list[str] = []
-    original = _canonical(source, original)
+    original = source.canonical(original)
     current = sha256(source.read(original))
     nodes = _read_packets(source, original, problems)
     _check_links(source, nodes, current, problems)
@@ -421,7 +413,8 @@ def render_history(h: History) -> str:
     if stray:
         lines.append("Not reachable from any first packet (broken lineage):")
         for name in stray:
-            lines.append(f"- {name} (revises {h.packets[name].parent.get('name') if h.packets[name].parent else '?'})")
+            parent = h.packets[name].parent
+            lines.append(f"- {name} (revises {parent['name'] if parent else '?'})")
     lines += ["", "Decisions, in the order recorded:"]
     for e in h.events:
         which = ", ".join(e["packets"]) or "no matching packet"
