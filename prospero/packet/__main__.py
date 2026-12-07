@@ -31,7 +31,7 @@ from .build import SpecError, build_packet, sha256
 from .draft import draft_spec, write_spec
 from .lineage import LineageError, history, parent_ref, render_history
 from .review import original_status, write_review
-from .record import DECISIONS, RecordError, record_decision, write_packet
+from .record import DECISIONS, RecordError, record_decision, shown, write_packet
 from .sources import FolderSource, SourceError, content_home
 
 
@@ -92,9 +92,12 @@ def main(argv: list[str] | None = None) -> int:
             packets = source.contained("packets", where="content folder")
             json_path, md_path = write_packet(packet, packets, args.stem)
             print(f"wrote {json_path.name} and {md_path.name}; checks {'passed' if packet.ok else 'FAILED'}")
+            # A problem can quote a change id from the spec, a file anyone can
+            # edit: shown() keeps a line break or terminal escape in it from
+            # printing a problem no check found (security pass, 2026-12-07).
             for check in packet.checks:
                 for problem in check.problems:
-                    print(f"  {check.name}: {problem}")
+                    print(shown(f"  {check.name}: {problem}"))
             return 0 if packet.ok else 1
         if args.command == "history":
             result = history(source, args.original)
