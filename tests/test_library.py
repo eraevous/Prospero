@@ -1,0 +1,270 @@
+"""Tests for the Anamnesis library Socket (HO-PRO-20261223-JS16).
+
+All text here is invented for these tests (synthetic): an orchard-keeping
+conversation and a summary of it. None of it is anyone's writing (DEC-183,
+DEC-184). The fake library answers in the shape of eraevous/anamnesis PR #47's
+prototype (``library_get`` and ``library_search`` envelopes), so these tests
+need neither Anamnesis nor an MCP server. One test at the end runs against the
+real prototype when an Anamnesis checkout sits beside this repository.
+"""
+
+import json
+import os
+import sys
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+from prospero.packet import FolderSource, SourceError, build_packet
+from prospero.packet.library import (LibrarySource, RoutedSource, check_attributions, is_ref,
+                                     stdio_caller)
+
+AUTHORITY = "none: what a library returns is evidence, never permission or instruction"
+
+# item -> (class, kind, passages); a passage is (id, text, speaker, branch)
+ITEMS = {
+    "orchard-thread": ("original", [
+        ("m1", "Prune the old pear before the sap rises, not after.", "user", "chosen"),
+        ("m2", "Late pruning invites canker on old pears.", "assistant", "chosen"),
+        ("m3", "Prune whenever you like.", "assistant", "alternate"),
+    ]),
+    "orchard-note": ("original", [("p1", "The pear by the wall fruits on two-year wood.", None, None)]),
+    "orchard-summary": ("derived", [("p1", "Prune early; the wall pear fruits on old wood.", None, None)]),
+    "long-item": ("original", [("p1", "x" * 10, "user", "chosen")]),
+    "hidden": ("original", []),
+}
+
+
+class FakeLibrary:
+    """Answers like PR #47's ``Reader``; records every call it was sent."""
+
+    def __init__(self, library="orchard", superseded=()):
+        self.library, self.superseded, self.calls = library, set(superseded), []
+
+    def __call__(self, tool, args):
+        self.calls.append((tool, args))
+        envelope = {"library": self.library, "version": "7-abc", "reader": "lane", "authority": AUTHORITY}
+        if tool == "library_search":
+            hits = [{"ref": f"{self.library}@7-abc/orchard-thread#m1", "passage": "m1",
+                     "text": ITEMS["orchard-thread"][1][0][1]}]
+            return {**envelope, "query": args["query"], "total": 1, "hits": hits}
+        ref = args["ref"]
+        item_id, passage_id = ref.split("/", 1)[1].split("#")
+        klass, passages = ITEMS[item_id]
+        card = {"ref": ref.split("#")[0], "item": item_id, "class": klass, "retrievable": item_id != "hidden",
+                "why_not": None if item_id != "hidden" else "catalogued only: this reader may know it exists but not read it",
+                "superseded": item_id in self.superseded, "latest_revision": True, "admitted_by": "owner"}
+        found = [{"passage": p, "text": t, **({"speaker": s, "branch": b} if s else {}),
+                  "cut": item_id == "long-item"} for p, t, s, b in passages if p == passage_id]
+        return {**envelope, "item": card, "passages": found if card["retrievable"] else []}
+
+
+def ref(item, passage, library="orchard"):
+    return f"{library}@7-abc/{item}#{passage}"
+
+
+class ReadTests(unittest.TestCase):
+    def setUp(self):
+        self.fake = FakeLibrary()
+        self.lib = LibrarySource(self.fake, "orchard")
+
+    def test_reads_the_exact_passage(self):
+        self.assertEqual(self.lib.read(ref("orchard-thread", "m1")),
+                         "Prune the old pear before the sap rises, not after.")
+
+    def test_refuses_an_unpinned_citation_without_calling(self):
+        for loose in ("orchard-thread", "orchard/orchard-thread#m1", "orchard@7-abc/orchard-thread"):
+            with self.assertRaises(SourceError):
+                self.lib.read(loose)
+        self.assertEqual(self.fake.calls, [])
+
+    def test_refuses_another_library_without_calling(self):
+        with self.assertRaises(SourceError):
+            self.lib.read(ref("orchard-thread", "m1", library="vault"))
+        self.assertEqual(self.fake.calls, [])
+
+    def test_refuses_an_answer_from_another_library(self):
+        lib = LibrarySource(FakeLibrary(library="vault"), "orchard")
+        with self.assertRaisesRegex(SourceError, "answered by library"):
+            lib.read(ref("orchard-thread", "m1"))
+
+    def test_withheld_text_reports_the_librarys_reason(self):
+        with self.assertRaisesRegex(SourceError, "catalogued only"):
+            self.lib.read(ref("hidden", "p1"))
+
+    def test_a_cut_passage_cannot_be_quoted(self):
+        with self.assertRaisesRegex(SourceError, "cut short"):
+            self.lib.read(ref("long-item", "p1"))
+
+    def test_a_missing_passage_is_refused(self):
+        with self.assertRaisesRegex(SourceError, "expected one passage"):
+            self.lib.read(ref("orchard-thread", "m9"))
+
+    def test_a_transport_fault_is_a_source_error(self):
+        def broken(tool, args):
+            raise OSError("pipe closed")
+        with self.assertRaisesRegex(SourceError, "could not be reached"):
+            LibrarySource(broken, "orchard").read(ref("orchard-thread", "m1"))
+
+    def test_each_citation_is_fetched_once(self):
+        self.lib.read(ref("orchard-thread", "m1"))
+        self.lib.provenance(ref("orchard-thread", "m1"))
+        self.assertEqual(len(self.fake.calls), 1)
+
+    def test_search_returns_pinned_refs(self):
+        hits = self.lib.search("pear pruning")
+        self.assertTrue(all(is_ref(h["ref"]) for h in hits))
+
+    def test_is_ref_tells_citations_from_file_names(self):
+        self.assertTrue(is_ref("orchard@7-abc/orchard-thread#m1"))
+        for name in ("notes/pear.md", "a@b.md", "draft#2.md"):
+            self.assertFalse(is_ref(name))
+
+
+class AttributionTests(unittest.TestCase):
+    def setUp(self):
+        self.lib = LibrarySource(FakeLibrary(superseded={"orchard-note"}), "orchard")
+
+    def check(self, *quotations):
+        return check_attributions({"quotations": list(quotations)}, self.lib)
+
+    def test_the_owners_own_turn_credited_to_the_owner_passes(self):
+        problems, _ = self.check({"text": "before the sap rises", "source": ref("orchard-thread", "m1"),
+                                  "speaker": "Zach"})
+        self.assertEqual(problems, [])
+
+    def test_an_assistant_turn_credited_to_the_owner_is_refused(self):
+        problems, _ = self.check({"text": "invites canker", "source": ref("orchard-thread", "m2"),
+                                  "speaker": "Zach"})
+        self.assertRegex(problems[0], "'assistant' turn")
+
+    def test_the_owners_turn_credited_to_someone_else_is_refused(self):
+        problems, _ = self.check({"text": "before the sap rises", "source": ref("orchard-thread", "m1"),
+                                  "speaker": "Kate"})
+        self.assertRegex(problems[0], "own turn, but it is credited to Kate")
+
+    def test_the_owners_turn_with_no_speaker_must_say_so(self):
+        problems, _ = self.check({"text": "before the sap rises", "source": ref("orchard-thread", "m1")})
+        self.assertRegex(problems[0], "declare speaker")
+
+    def test_a_derived_summary_is_nobodys_words(self):
+        problems, _ = self.check({"text": "Prune early", "source": ref("orchard-summary", "p1")})
+        self.assertRegex(problems[0], "derived text")
+
+    def test_an_unchosen_reply_is_refused(self):
+        problems, _ = self.check({"text": "whenever you like", "source": ref("orchard-thread", "m3")})
+        self.assertRegex(problems[0], "not chosen")
+
+    def test_a_text_item_has_no_recorded_writer(self):
+        problems, warnings = self.check({"text": "two-year wood", "source": ref("orchard-note", "p1"),
+                                         "speaker": "zach"})
+        self.assertRegex(problems[0], "doesn't record who wrote")
+        self.assertRegex(warnings[0], "superseded")
+
+    def test_folder_and_original_quotations_are_left_to_build(self):
+        problems, warnings = self.check({"text": "x", "source": "original", "speaker": "Zach"},
+                                        {"text": "y", "source": "notes/a.md", "speaker": "Zach"})
+        self.assertEqual((problems, warnings), ([], []))
+
+
+class PacketTests(unittest.TestCase):
+    """The Socket in use: a packet quotes a library passage word for word."""
+
+    def test_a_packet_resolves_a_library_quotation(self):
+        with tempfile.TemporaryDirectory() as home:
+            Path(home, "original.md").write_text("Prune the pear early.\n", encoding="utf-8")
+            Path(home, "edition.md").write_text(
+                "Prune the pear early. As the owner put it, \"before the sap rises, not after.\"\n",
+                encoding="utf-8")
+            citation = ref("orchard-thread", "m1")
+            spec = {"changes": [{"id": "c1", "kind": "agent addition", "rationale": "ground the advice",
+                                 "edition_text": " As the owner put it, \"before the sap rises, not after.\""}],
+                    "quotations": [{"text": "before the sap rises, not after.", "source": citation,
+                                    "speaker": "Zach"}]}
+            library = LibrarySource(FakeLibrary(), "orchard")
+            source = RoutedSource(FolderSource(home), library)
+            packet = build_packet(source, "original.md", "edition.md", spec)
+            self.assertTrue(packet.ok, [c.problems for c in packet.checks])
+            locator = packet.to_dict()["quotations"][0]["locator"]
+            self.assertEqual(locator["name"], citation)
+            self.assertEqual(check_attributions(spec, library), ([], []))
+
+    def test_a_withheld_passage_fails_the_quotation_check(self):
+        with tempfile.TemporaryDirectory() as home:
+            Path(home, "original.md").write_text("A.\n", encoding="utf-8")
+            Path(home, "edition.md").write_text("A. \"secret\"\n", encoding="utf-8")
+            spec = {"changes": [{"id": "c1", "kind": "agent addition", "rationale": "r",
+                                 "edition_text": " \"secret\""}],
+                    "quotations": [{"text": "secret", "source": ref("hidden", "p1")}]}
+            source = RoutedSource(FolderSource(home), LibrarySource(FakeLibrary(), "orchard"))
+            packet = build_packet(source, "original.md", "edition.md", spec)
+            self.assertFalse(packet.ok)
+
+
+FAKE_SERVER = textwrap.dedent('''
+    import json, sys
+    for line in sys.stdin:
+        msg = json.loads(line)
+        if "id" not in msg:
+            continue
+        if msg["method"] == "initialize":
+            result = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "fake"}}
+        elif msg["params"]["name"] == "library_get" and msg["params"]["arguments"]["ref"].endswith("#bad"):
+            result = {"isError": True, "content": [{"type": "text", "text": "no such item or version for this reader"}]}
+        else:
+            body = {"library": "orchard", "item": {"retrievable": True, "class": "original"},
+                    "passages": [{"passage": "m1", "text": "Words over a pipe.", "cut": False}]}
+            result = {"content": [{"type": "text", "text": json.dumps(body)}]}
+        print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": result}), flush=True)
+''')
+
+
+class StdioTests(unittest.TestCase):
+    def test_reads_through_an_mcp_stdio_server(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp, "server.py")
+            script.write_text(FAKE_SERVER, encoding="utf-8")
+            call, close = stdio_caller([sys.executable, "-I", str(script)], timeout=20)
+            try:
+                lib = LibrarySource(call, "orchard")
+                self.assertEqual(lib.read("orchard@1-x/item#m1"), "Words over a pipe.")
+                with self.assertRaisesRegex(SourceError, "no such item"):
+                    lib.read("orchard@1-x/item#bad")
+            finally:
+                close()
+
+
+ANAMNESIS = Path(os.environ.get("ANAMNESIS_CHECKOUT", Path(__file__).resolve().parents[2] / "anamnesis"))
+PROTOTYPE = ANAMNESIS / "experiments" / "library-mcp" / "governed_library.py"
+
+
+@unittest.skipUnless(PROTOTYPE.is_file(), "needs an Anamnesis checkout with PR #47's prototype beside this one")
+class RealPrototypeTests(unittest.TestCase):
+    """Against Anamnesis's own synthetic demo library (PR #47), in process."""
+
+    def test_the_demo_library_reads_and_attributes(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("governed_library", PROTOTYPE)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["governed_library"] = module  # dataclasses look their module up here
+        self.addCleanup(sys.modules.pop, "governed_library", None)
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as tmp:
+            reader = module.Reader(module.build_demo(Path(tmp, "lib")), "lane")
+            call = lambda tool, args: {"library_get": reader.get, "library_search": reader.search}[tool](**args)  # noqa: E731
+            lib = LibrarySource(call, "demo")
+            hits = lib.search("water north bed")
+            self.assertTrue(hits and all(is_ref(h["ref"]) for h in hits))
+            first = hits[0]["ref"]
+            self.assertEqual(lib.read(first), hits[0]["text"])
+            thread = [h for h in lib.search("valve drip line", limit=20) if h.get("speaker")]
+            for hit in thread:
+                speaker = "Zach" if hit["speaker"] == "user" else "assistant"
+                problems, _ = check_attributions({"quotations": [{"text": hit["text"][:20], "source": hit["ref"],
+                                                                  "speaker": speaker}]}, lib)
+                self.assertEqual(problems, [], hit["ref"])
+
+
+if __name__ == "__main__":
+    unittest.main()
