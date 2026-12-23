@@ -88,13 +88,14 @@ Operational use was meant to surface deficiencies (Kate, endorsed by Zach). Foun
 | G4 | The `user` role means "the account holder typed this", not "Zach wrote this". A turn can hold text pasted from Kate or another source | Anamnesis / ontology | the check can pass a quotation that is really someone else's words, relayed | a way to mark quoted or pasted spans inside a turn; until then the check says what it can't see |
 | G5 | Reader rules treat any hosted-model reader the same. Prospero's operational agent runs on a hosted model, so `local only` items are withheld from it | Anamnesis (by design) | if Zach's notes are marked local only, the hosted Prospero agent can't draft from them | a decision for Zach, not a code change: which reader Prospero runs as |
 | G6 | Synthesis has no operation yet (#47 §5: "none; `ask` only quotes") | Anamnesis | step 1 has retrieval but no synthesis; Prospero can draft from passages without it | as planned in #47 step 6 |
-| G7 | The Socket has no published contract: Prospero is coded against a prototype's answers | ontology (Billet/Socket/Weld) | a change in #47's answer shape breaks Prospero silently, beyond what the fake in `tests/test_library.py` pins | a versioned description of the library tools' answers, which agent@1 (HO-RK-20261223-M3Z0) could name |
+| G7 | The Socket has no published contract: Prospero is coded against a prototype's answers | ontology (Billet/Socket/Weld) | a change in #47's answer shape breaks Prospero silently, beyond what the fake in `tests/test_library.py` pins and the hand-run check catches | a versioned description of the library tools' answers, which agent@1 (HO-RK-20261223-M3Z0) could name |
 | G8 | No identity check on either side: the reader is a startup setting and the client name is a claim | both | fine for one machine; not for a hosted runtime (HO-INF-20261223-BBMV) | a runtime question, flagged for Infra |
 
 ## 7. What was built
 
 - `prospero/packet/library.py`: `LibrarySource` (a `Source` that reads pinned citations), `RoutedSource` (citations to the library, other names to the content folder), `check_attributions`, and `stdio_caller` (an MCP stdio client, standard library only).
-- `tests/test_library.py`: 23 tests on invented text. A fake library answers in #47's shape; a fake MCP server checks the stdio path; one test runs against #47's own synthetic demo library when an Anamnesis checkout sits beside this repository (skipped otherwise, as in CI).
+- `tests/test_library.py`: 22 tests on invented text. A fake library answers in #47's shape; a fake MCP server checks the stdio path.
+- `experiments/anamnesis-socket/check_against_prototype.py`: a check run by hand against #47's own synthetic demo library (it needs an Anamnesis checkout, which CI lacks). It passed against `ana/libraries-design` at the time of writing.
 - `prospero/packet/manifest.json` declares the new `library` information-in socket.
 
 Not built: a command-line flag to point `build` at a library, and wiring `check_attributions` into `build` as a fifth check. Both are small; they wait until Zach has seen this, because a fifth check changes what a packet promises.

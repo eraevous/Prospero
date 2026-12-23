@@ -4,12 +4,11 @@ All text here is invented for these tests (synthetic): an orchard-keeping
 conversation and a summary of it. None of it is anyone's writing (DEC-183,
 DEC-184). The fake library answers in the shape of eraevous/anamnesis PR #47's
 prototype (``library_get`` and ``library_search`` envelopes), so these tests
-need neither Anamnesis nor an MCP server. One test at the end runs against the
-real prototype when an Anamnesis checkout sits beside this repository.
+need neither Anamnesis nor an MCP server. The check against the real prototype
+is a separate script, experiments/anamnesis-socket/check_against_prototype.py,
+run by hand: CI has no Anamnesis checkout.
 """
 
-import json
-import os
 import sys
 import tempfile
 import textwrap
@@ -233,37 +232,6 @@ class StdioTests(unittest.TestCase):
                     lib.read("orchard@1-x/item#bad")
             finally:
                 close()
-
-
-ANAMNESIS = Path(os.environ.get("ANAMNESIS_CHECKOUT", Path(__file__).resolve().parents[2] / "anamnesis"))
-PROTOTYPE = ANAMNESIS / "experiments" / "library-mcp" / "governed_library.py"
-
-
-@unittest.skipUnless(PROTOTYPE.is_file(), "needs an Anamnesis checkout with PR #47's prototype beside this one")
-class RealPrototypeTests(unittest.TestCase):
-    """Against Anamnesis's own synthetic demo library (PR #47), in process."""
-
-    def test_the_demo_library_reads_and_attributes(self):
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("governed_library", PROTOTYPE)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules["governed_library"] = module  # dataclasses look their module up here
-        self.addCleanup(sys.modules.pop, "governed_library", None)
-        spec.loader.exec_module(module)
-        with tempfile.TemporaryDirectory() as tmp:
-            reader = module.Reader(module.build_demo(Path(tmp, "lib")), "lane")
-            call = lambda tool, args: {"library_get": reader.get, "library_search": reader.search}[tool](**args)  # noqa: E731
-            lib = LibrarySource(call, "demo")
-            hits = lib.search("water north bed")
-            self.assertTrue(hits and all(is_ref(h["ref"]) for h in hits))
-            first = hits[0]["ref"]
-            self.assertEqual(lib.read(first), hits[0]["text"])
-            thread = [h for h in lib.search("valve drip line", limit=20) if h.get("speaker")]
-            for hit in thread:
-                speaker = "Zach" if hit["speaker"] == "user" else "assistant"
-                problems, _ = check_attributions({"quotations": [{"text": hit["text"][:20], "source": hit["ref"],
-                                                                  "speaker": speaker}]}, lib)
-                self.assertEqual(problems, [], hit["ref"])
 
 
 if __name__ == "__main__":
