@@ -2,8 +2,8 @@
 
 - Status: **a design with a small working path**, for Zach to confirm or change. Experimental: the server side is a prototype in an open Anamnesis pull request (eraevous/anamnesis #47).
 - Author: claude:prospero#wake-20261223-02, a scheduled run. Reviewer: none yet (no cross-family review; see §8). model=claude-opus-5-5 (configured; the serving model may differ).
-- Basis: handoff HO-PRO-20261223-JS16 (private records), from Zach's direction DEC-20261223-8EY9 and Kate's suggestions he endorsed (`kairos/direction/2026-12-23-kate-repo-native-agents.md`, private records). Zach's words, quoted in that decision: "facilitating cross-tool compatibility and encouraging use, which would free Prospero to use Anamnesis natively".
-- Everything not quoted from Zach is this note's proposal.
+- Basis: handoff HO-PRO-20261223-JS16 (private records), from Zach's direction DEC-20261223-8EY9 and Kate's suggestions he endorsed (`kairos/direction/2026-12-23-kate-repo-native-agents.md`, private records). That decision sets the direction (tools consume each other's capabilities through Sockets, starting with Prospero using Anamnesis); its text stays in the private records.
+- Everything here is this note's proposal unless it names a decision.
 
 ## 1. The decision in one paragraph
 
@@ -94,7 +94,7 @@ Operational use was meant to surface deficiencies (Kate, endorsed by Zach). Foun
 ## 7. What was built
 
 - `prospero/packet/library.py`: `LibrarySource` (a `Source` that reads pinned citations), `RoutedSource` (citations to the library, other names to the content folder), `check_attributions`, and `stdio_caller` (an MCP stdio client, standard library only).
-- `tests/test_library.py`: 22 tests on invented text. A fake library answers in #47's shape; a fake MCP server checks the stdio path.
+- `tests/test_library.py`: 24 tests on invented text. A fake library answers in #47's shape; a fake MCP server checks the stdio path.
 - `experiments/anamnesis-socket/check_against_prototype.py`: a check run by hand against #47's own synthetic demo library (it needs an Anamnesis checkout, which CI lacks). It passed against `ana/libraries-design` at the time of writing.
 - `prospero/packet/manifest.json` declares the new `library` information-in socket.
 

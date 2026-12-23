@@ -42,6 +42,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import time
 from typing import Callable
 
 from .sources import Source, SourceError
@@ -167,6 +168,11 @@ class RoutedSource(Source):
     def read(self, name: str) -> str:
         return self.library.read(name) if is_ref(name) else self.folder.read(name)
 
+    def source_of(self, name: str) -> str:
+        # A library passage's locator says ``anamnesis:<library>``, not the
+        # folder's name (Codex review on #41).
+        return self.library.name if is_ref(name) else self.folder.source_of(name)
+
 
 def check_attributions(spec: dict, library: LibrarySource, owner: str = "zach") -> tuple[list[str], list[str]]:
     """Problems and warnings for every quotation the spec draws from ``library``.
@@ -228,20 +234,43 @@ def stdio_caller(argv: list[str], timeout: float = 30.0) -> tuple[Caller, Callab
     def request(method: str, params: dict) -> dict:
         ident = next(counter)
         send({"jsonrpc": "2.0", "id": ident, "method": method, "params": params})
+        # One deadline for the whole answer: a server that keeps sending
+        # notices can't stretch it (Codex review on #41).
+        deadline = time.monotonic() + timeout
         while True:
-            line = _readline(process, timeout)
+            line = _readline(process, max(0.0, deadline - time.monotonic()), timeout)
             if not line:
                 raise SourceError(f"the library server closed during {method}")
-            message = json.loads(line)
-            if message.get("id") != ident:
+            try:
+                message = json.loads(line)
+            except ValueError as error:
+                raise SourceError(f"{method}: the server sent a line that is not JSON") from error
+            if not isinstance(message, dict) or message.get("id") != ident:
                 continue  # a notice or log message from the server: not our answer
             if "error" in message:
                 raise SourceError(f"{method}: {message['error'].get('message', message['error'])}")
             return message.get("result") or {}
 
-    request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
-                           "clientInfo": {"name": "prospero", "version": "0"}})
-    send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+    def close() -> None:
+        try:
+            process.stdin.close()
+            process.wait(timeout=5)
+        except Exception:
+            process.kill()
+            process.wait()
+        finally:
+            process.stdout.close()
+
+    try:
+        request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                               "clientInfo": {"name": "prospero", "version": "0"}})
+        send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+    except BaseException:
+        # The caller never gets ``close`` if setup fails, so clean up here
+        # (Codex review on #41).
+        process.kill()
+        close()
+        raise
 
     def call(tool: str, arguments: dict) -> dict:
         result = request("tools/call", {"name": tool, "arguments": arguments})
@@ -255,20 +284,12 @@ def stdio_caller(argv: list[str], timeout: float = 30.0) -> tuple[Caller, Callab
         except ValueError as error:
             raise SourceError(f"{tool}: the answer is not JSON") from error
 
-    def close() -> None:
-        try:
-            process.stdin.close()
-            process.wait(timeout=5)
-        except Exception:
-            process.kill()
-        finally:
-            process.stdout.close()
-
     return call, close
 
 
-def _readline(process: subprocess.Popen, timeout: float) -> str:
-    """One line from the server, or ``SourceError`` after ``timeout`` seconds.
+def _readline(process: subprocess.Popen, timeout: float, bound: float | None = None) -> str:
+    """One line from the server, or ``SourceError`` after ``timeout`` seconds
+    (``bound`` is the whole request's limit, for the message).
 
     A thread does the blocking read: ``select`` doesn't work on pipes on Windows,
     and CI runs there too."""
@@ -280,5 +301,5 @@ def _readline(process: subprocess.Popen, timeout: float) -> str:
     reader.join(timeout)
     if reader.is_alive():
         process.kill()
-        raise SourceError(f"the library server gave no answer within {timeout:g} s")
+        raise SourceError(f"the library server gave no answer within {bound if bound is not None else timeout:g} s")
     return box[0]

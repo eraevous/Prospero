@@ -9,10 +9,13 @@ is a separate script, experiments/anamnesis-socket/check_against_prototype.py,
 run by hand: CI has no Anamnesis checkout.
 """
 
+import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from prospero.packet import FolderSource, SourceError, build_packet
@@ -187,6 +190,7 @@ class PacketTests(unittest.TestCase):
             self.assertTrue(packet.ok, [c.problems for c in packet.checks])
             locator = packet.to_dict()["quotations"][0]["locator"]
             self.assertEqual(locator["name"], citation)
+            self.assertEqual(locator["source"], "anamnesis:orchard")  # not the folder (Codex review on #41)
             self.assertEqual(check_attributions(spec, library), ([], []))
 
     def test_a_withheld_passage_fails_the_quotation_check(self):
@@ -230,6 +234,54 @@ class StdioTests(unittest.TestCase):
                 self.assertEqual(lib.read("orchard@1-x/item#m1"), "Words over a pipe.")
                 with self.assertRaisesRegex(SourceError, "no such item"):
                     lib.read("orchard@1-x/item#bad")
+            finally:
+                close()
+
+
+    def server(self, tmp, body):
+        script = Path(tmp, "server.py")
+        script.write_text(textwrap.dedent(body), encoding="utf-8")
+        return [sys.executable, "-I", str(script)]
+
+    def test_a_failed_initialize_stops_the_server(self):
+        body = """
+            import json, sys, time
+            for line in sys.stdin:
+                msg = json.loads(line)
+                print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {"message": "no"}}), flush=True)
+                time.sleep(60)
+        """
+        started = []
+        real_popen = subprocess.Popen
+
+        def spy(*args, **kwargs):
+            started.append(real_popen(*args, **kwargs))
+            return started[-1]
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch("subprocess.Popen", spy):
+            with self.assertRaisesRegex(SourceError, "initialize: no"):
+                stdio_caller(self.server(tmp, body), timeout=20)
+            self.assertIsNotNone(started[0].poll())  # the child is gone, not left running
+
+    def test_notices_cannot_stretch_the_deadline(self):
+        body = """
+            import json, sys, time
+            for line in sys.stdin:
+                msg = json.loads(line)
+                if msg.get("method") == "initialize":
+                    print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": {}}), flush=True)
+                elif "id" in msg:
+                    while True:  # a stalled call that keeps chattering
+                        print(json.dumps({"jsonrpc": "2.0", "method": "notifications/message"}), flush=True)
+                        time.sleep(0.02)
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            call, close = stdio_caller(self.server(tmp, body), timeout=0.5)
+            try:
+                started = time.monotonic()
+                with self.assertRaisesRegex(SourceError, "no answer"):
+                    call("library_get", {"ref": "orchard@1-x/item#m1"})
+                self.assertLess(time.monotonic() - started, 5)
             finally:
                 close()
 

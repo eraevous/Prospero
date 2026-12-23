@@ -319,7 +319,7 @@ def build_packet(source: Source, original_name: str, edition_name: str, spec: di
             "text": text,
             "speaker": entry.get("speaker"),
             "locator": {
-                "source": source.name,
+                "source": source.name if source_name == "original" else source.source_of(source_name),
                 "name": original_name if source_name == "original" else source_name,
                 "sha256": sha256(haystack),
                 "offset": span[0],
