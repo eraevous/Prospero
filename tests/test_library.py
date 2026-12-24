@@ -250,11 +250,11 @@ class PacketTests(unittest.TestCase):
         # words match); the attribution check must not.
         with tempfile.TemporaryDirectory() as home:
             words = "invites canker"
-            Path(home, "edition.md").write_text(f"{ITEMS['orchard-thread'][1][1][1]} \"{words}\"\n",
+            Path(home, "edition.md").write_text(f"{ITEMS['orchard-thread'][1][1][1]} \"{words}\"",
                                                 encoding="utf-8")
             original = ref("orchard-thread", "m2")
             spec = {"changes": [{"id": "c1", "kind": "agent addition", "rationale": "echo",
-                                 "edition_text": f" \"{words}\"\n"}],
+                                 "edition_text": f" \"{words}\""}],  # no newline: Windows writes \r\n
                     "quotations": [{"text": words, "source": "original", "speaker": "Zach"}]}
             library = LibrarySource(FakeLibrary(), "orchard")
             packet = build_packet(RoutedSource(FolderSource(home), library), original, "edition.md", spec)
