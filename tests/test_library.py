@@ -119,6 +119,25 @@ class ReadTests(unittest.TestCase):
         with self.assertRaisesRegex(SourceError, "expected one passage"):
             self.lib.read(ref("orchard-thread", "m9"))
 
+    def test_refuses_a_pinless_answer(self):
+        # Codex security review on #41: no item.ref, no proof of the version served.
+        def pinless(tool, args):
+            answer = FakeLibrary()(tool, args)
+            del answer["item"]["ref"]
+            return answer
+        with self.assertRaisesRegex(SourceError, "names no item version"):
+            LibrarySource(pinless, "orchard").read(ref("orchard-thread", "m1"))
+
+    def test_refuses_another_passage_of_the_pinned_item(self):
+        # Codex review on #41: right item and version, wrong passage.
+        def swapped(tool, args):
+            answer = FakeLibrary()(tool, args)
+            answer["passages"] = [{"passage": "m2", "text": ITEMS["orchard-thread"][1][1][1],
+                                   "speaker": "assistant", "branch": "chosen", "cut": False}]
+            return answer
+        with self.assertRaisesRegex(SourceError, "returned passage 'm2', not 'm1'"):
+            LibrarySource(swapped, "orchard").read(ref("orchard-thread", "m1"))
+
     def test_a_transport_fault_is_a_source_error(self):
         def broken(tool, args):
             raise OSError("pipe closed")
@@ -209,6 +228,22 @@ class PacketTests(unittest.TestCase):
             self.assertEqual(locator["source"], "anamnesis:orchard")  # not the folder (Codex review on #41)
             self.assertEqual(check_attributions(spec, library), ([], []))
 
+    def test_an_original_read_from_the_library_keeps_its_identity(self):
+        # Codex review on #41: a quotation from an original that is itself a
+        # library citation records the library, not the folder.
+        with tempfile.TemporaryDirectory() as home:
+            Path(home, "edition.md").write_text(
+                "Prune the old pear before the sap rises, not after. \"before the sap rises\"\n",
+                encoding="utf-8")
+            original = ref("orchard-thread", "m1")
+            spec = {"changes": [{"id": "c1", "kind": "agent addition", "rationale": "echo",
+                                 "edition_text": " \"before the sap rises\"\n"}],
+                    "quotations": [{"text": "before the sap rises", "source": "original", "speaker": "Zach"}]}
+            source = RoutedSource(FolderSource(home), LibrarySource(FakeLibrary(), "orchard"))
+            packet = build_packet(source, original, "edition.md", spec)
+            locator = packet.to_dict()["quotations"][0]["locator"]
+            self.assertEqual((locator["source"], locator["name"]), ("anamnesis:orchard", original))
+
     def test_a_withheld_passage_fails_the_quotation_check(self):
         with tempfile.TemporaryDirectory() as home:
             Path(home, "original.md").write_text("A.\n", encoding="utf-8")
@@ -232,7 +267,7 @@ FAKE_SERVER = textwrap.dedent('''
         elif msg["params"]["name"] == "library_get" and msg["params"]["arguments"]["ref"].endswith("#bad"):
             result = {"isError": True, "content": [{"type": "text", "text": "no such item or version for this reader"}]}
         else:
-            body = {"library": "orchard", "item": {"retrievable": True, "class": "original"},
+            body = {"library": "orchard", "item": {"ref": "orchard@1-x/item", "retrievable": True, "class": "original"},
                     "passages": [{"passage": "m1", "text": "Words over a pipe.", "cut": False}]}
             result = {"content": [{"type": "text", "text": json.dumps(body)}]}
         print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": result}), flush=True)

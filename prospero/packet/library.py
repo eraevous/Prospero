@@ -144,6 +144,11 @@ class LibrarySource(Source):
         if len(found) != 1:
             raise SourceError(f"{ref!r}: expected one passage, the library returned {len(found)}")
         passage = found[0]
+        wanted = ref.split("#", 1)[1]
+        if passage.get("passage") != wanted:
+            # The item and version can match while the passage doesn't; the
+            # whole citation is checked, not just its item (Codex review on #41).
+            raise SourceError(f"{ref!r}: the library returned passage {passage.get('passage')!r}, not {wanted!r}")
         if passage.get("cut"):
             # Anamnesis trims long passages (4,000 characters in the prototype).
             # A trimmed passage can't support a word-for-word quotation.
@@ -159,9 +164,11 @@ class LibrarySource(Source):
         # on), while ``item.ref`` names the version actually served
         # (claude:anamnesis, repo-native-agents-3, 2026-12-23).
         item = result.get("item")
-        if not isinstance(item, dict) or "ref" not in item:
-            return  # no item card: _passage refuses it as unreadable
         asked = ref.split("#", 1)[0]
+        if not isinstance(item, dict) or "ref" not in item:
+            # A pinless answer can't show which version it served, so it can't
+            # support a pinned citation (Codex security review on #41).
+            raise SourceError(f"{ref!r}: the library's answer names no item version (item.ref)")
         if item["ref"] != asked:
             raise SourceError(f"{ref!r}: the library served {item['ref']!r}, not the pinned {asked!r}")
 
