@@ -45,7 +45,7 @@ No packet format change was needed: the new kind of source plugs into the existi
 
 The packet already separates the two at the level of the **edition**: every difference from the original is a labelled change (`agent addition`, `transformation`, `interpretation`), and an interpretation may not sit inside quotation marks. What it couldn't do was check a quotation's **speaker**, because a file has none. A library passage from a conversation does.
 
-`check_attributions(spec, library, owner="zach")` returns problems and warnings:
+`check_attributions(spec, library, owner="zach", original=None)` returns problems and warnings. When the packet's original is itself a library citation, pass its name as `original`: quotations with source `"original"` are then checked as that citation.
 
 | Case | Result |
 |---|---|

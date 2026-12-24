@@ -244,6 +244,33 @@ class PacketTests(unittest.TestCase):
             locator = packet.to_dict()["quotations"][0]["locator"]
             self.assertEqual((locator["source"], locator["name"]), ("anamnesis:orchard", original))
 
+    def test_an_assistant_original_credited_to_the_owner_is_refused(self):
+        # Codex review on #41 at ff19732: the original is the assistant's turn
+        # m2, and a quotation from it is credited to Zach. build passes (the
+        # words match); the attribution check must not.
+        with tempfile.TemporaryDirectory() as home:
+            words = "invites canker"
+            Path(home, "edition.md").write_text(f"{ITEMS['orchard-thread'][1][1][1]} \"{words}\"\n",
+                                                encoding="utf-8")
+            original = ref("orchard-thread", "m2")
+            spec = {"changes": [{"id": "c1", "kind": "agent addition", "rationale": "echo",
+                                 "edition_text": f" \"{words}\"\n"}],
+                    "quotations": [{"text": words, "source": "original", "speaker": "Zach"}]}
+            library = LibrarySource(FakeLibrary(), "orchard")
+            packet = build_packet(RoutedSource(FolderSource(home), library), original, "edition.md", spec)
+            self.assertTrue(packet.ok, [c.problems for c in packet.checks])
+            problems, _ = check_attributions(spec, library, original=original)
+            self.assertRegex(problems[0], "'assistant' turn")
+            # Naming the citation explicitly gives the same answer.
+            explicit = {"quotations": [dict(spec["quotations"][0], source=original)]}
+            self.assertEqual(check_attributions(explicit, library)[0], problems)
+
+    def test_a_file_original_is_still_left_to_build(self):
+        problems, warnings = check_attributions(
+            {"quotations": [{"text": "x", "source": "original", "speaker": "Zach"}]},
+            LibrarySource(FakeLibrary(), "orchard"), original="original.md")
+        self.assertEqual((problems, warnings), ([], []))
+
     def test_a_withheld_passage_fails_the_quotation_check(self):
         with tempfile.TemporaryDirectory() as home:
             Path(home, "original.md").write_text("A.\n", encoding="utf-8")

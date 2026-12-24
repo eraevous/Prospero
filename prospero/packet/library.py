@@ -195,18 +195,26 @@ class RoutedSource(Source):
         return self.library.name if is_ref(name) else self.folder.source_of(name)
 
 
-def check_attributions(spec: dict, library: LibrarySource, owner: str = "zach") -> tuple[list[str], list[str]]:
+def check_attributions(spec: dict, library: LibrarySource, owner: str = "zach",
+                       original: str | None = None) -> tuple[list[str], list[str]]:
     """Problems and warnings for every quotation the spec draws from ``library``.
 
     A problem means the packet would misattribute words; a warning means the
     words are real but a writer should look again (superseded, changed source).
-    Quotations from the original or the content folder are not checked here:
+
+    ``original`` is the name the packet's original was read from. When it is a
+    library citation, a quotation with source ``"original"`` (or none) is
+    checked as that citation: its speaker and branch are known, so crediting an
+    assistant's turn to the owner is refused the same way (Codex review on #41).
+    Quotations from a file original or the content folder are not checked here:
     ``build_packet``'s own checks cover them.
     """
     problems, warnings = [], []
     owner = owner.strip().lower()
     for entry in spec.get("quotations", []):
-        ref, text = entry.get("source") or "", entry.get("text", "")
+        ref, text = entry.get("source") or "original", entry.get("text", "")
+        if ref == "original" and original is not None:
+            ref = original
         if not is_ref(ref):
             continue
         try:
