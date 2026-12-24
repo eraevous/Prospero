@@ -124,6 +124,14 @@ be labelled as a change. [tests/test_adversarial.py](tests/test_adversarial.py) 
 [prospero/packet/build.py](prospero/packet/build.py), and [tests/test_packet.py](tests/test_packet.py) has worked
 examples. The tool's sockets (DEC-177) are declared in [prospero/packet/manifest.json](prospero/packet/manifest.json).
 
+### Quoting from an Anamnesis library (experimental)
+
+A quotation's source may be a pinned Anamnesis citation (`library@version/item#passage`) instead of a file:
+`prospero/packet/library.py` reads that one passage over MCP and checks each quotation's declared speaker against what the
+library records (an assistant's words, a summary or an unchosen reply can't be credited to Zach). It is the first Socket
+in use (DEC-20261223-8EY9), built against the prototype in eraevous/anamnesis #47. Design, the experiment's steps and the
+gaps found: [docs/design/anamnesis-socket.md](docs/design/anamnesis-socket.md).
+
 ## Name
 
 PlayWrite → Prospero (DEC-128). The repository was renamed from `PlayWrite` to `Prospero` on 2026-11-09, as Zach

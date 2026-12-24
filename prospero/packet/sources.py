@@ -47,6 +47,12 @@ class Source:
     def read(self, name: str) -> str:  # pragma: no cover - interface only
         raise NotImplementedError
 
+    def source_of(self, name: str) -> str:
+        """The source name to record in a locator for ``name``. One source
+        answers for all its names; a router (``library.RoutedSource``) names
+        the source each name actually came from."""
+        return self.name
+
 
 class FolderSource(Source):
     """Read UTF-8 texts from one folder, refusing anything outside it.

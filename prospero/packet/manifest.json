@@ -2,8 +2,8 @@
   "manifest": "kairos.tool-manifest.provisional",
   "note": "DEC-177 requires every new tool to declare its sockets; the manifest schema itself is still with R&D, so this file is provisional and will be migrated when a schema is adopted.",
   "tool": "prospero.packet",
-  "version": "0.5.0",
-  "purpose": "Build an editorial packet (original + proposed edition + labelled changes + resolved quotations), draft a spec listing every difference for a person to label, record accept/reject/revise decisions, link revisions to their parent packet, report the history of one original, and render a side-by-side HTML review sheet for a packet.",
+  "version": "0.6.0",
+  "purpose": "Build an editorial packet (original + proposed edition + labelled changes + resolved quotations), draft a spec listing every difference for a person to label, record accept/reject/revise decisions, link revisions to their parent packet, report the history of one original, and render a side-by-side HTML review sheet for a packet; quotation sources may also be cited passages from an Anamnesis library, with each quotation's speaker checked against what the library records.",
   "sockets": {
     "information_in": [
       {
@@ -11,8 +11,29 @@
         "kind": "folder",
         "implementation": "prospero/packet/sources.py:FolderSource",
         "location": "content folder from --home or $PROSPERO_HOME; no default",
-        "reads": ["original", "edition", "spec (JSON)", "named quotation sources"],
-        "planned": "MCP information-in resource (DEC-177) behind the same Source interface"
+        "reads": [
+          "original",
+          "edition",
+          "spec (JSON)",
+          "named quotation sources"
+        ],
+        "planned": "MCP information-in resource (DEC-177) behind the same Source interface; the first one is the 'library' socket below"
+      },
+      {
+        "id": "library",
+        "kind": "MCP client (stdio), consuming an Anamnesis library server (eraevous/anamnesis PR #47)",
+        "implementation": "prospero/packet/library.py:LibrarySource, RoutedSource, check_attributions, stdio_caller",
+        "calls": [
+          "library_get (pinned ref library@version/item#passage)",
+          "library_search (to choose what to quote; the packet never searches)"
+        ],
+        "reads": [
+          "named quotation sources given as pinned citations",
+          "each passage's class, speaker role and branch, and its staleness flags"
+        ],
+        "refuses": "an unpinned citation, another library's citation or answer, withheld or cut-short text",
+        "status": "experimental: the server side is a prototype in an open Anamnesis PR",
+        "design": "docs/design/anamnesis-socket.md"
       }
     ],
     "information_out": [
@@ -20,7 +41,10 @@
         "id": "packets",
         "kind": "folder",
         "location": "<content folder>/packets/",
-        "writes": ["<stem>.packet.json", "<stem>.packet.md"],
+        "writes": [
+          "<stem>.packet.json",
+          "<stem>.packet.md"
+        ],
         "refuses": "any folder inside this repository"
       },
       {
@@ -28,7 +52,9 @@
         "kind": "file (JSON)",
         "implementation": "prospero/packet/draft.py:draft_spec",
         "location": "<content folder>/<path given with --out>",
-        "writes": ["a spec skeleton: every difference as an unlabelled change, every quotation declared"],
+        "writes": [
+          "a spec skeleton: every difference as an unlabelled change, every quotation declared"
+        ],
         "refuses": "an existing file, a symlink, any path outside the content folder or inside this repository"
       },
       {
@@ -40,7 +66,10 @@
         "id": "history",
         "kind": "report (stdout): text, or JSON with --json (format prospero.history/1)",
         "implementation": "prospero/packet/lineage.py:history, History.to_dict",
-        "reads": ["<content folder>/packets/*.packet.json", "<content folder>/decisions.jsonl"],
+        "reads": [
+          "<content folder>/packets/*.packet.json",
+          "<content folder>/decisions.jsonl"
+        ],
         "writes": []
       },
       {
@@ -48,8 +77,13 @@
         "kind": "file (self-contained HTML: no scripts, no network)",
         "implementation": "prospero/packet/review.py:write_review",
         "location": "beside the packet: <content folder>/packets/<stem>.review.html",
-        "reads": ["<stem>.packet.json", "the original (its hash is re-checked)"],
-        "writes": ["<stem>.review.html (a view: replaced each time it is generated)"],
+        "reads": [
+          "<stem>.packet.json",
+          "the original (its hash is re-checked)"
+        ],
+        "writes": [
+          "<stem>.review.html (a view: replaced each time it is generated)"
+        ],
         "refuses": "any folder inside this repository; a symlink at the sheet's name"
       }
     ],
@@ -57,7 +91,9 @@
     "communication": [],
     "know_how": [],
     "authority": {
-      "needs": ["read and write the content folder the caller names"],
+      "needs": [
+        "read and write the content folder the caller names"
+      ],
       "grants": [],
       "note": "DEC-185 authority socket; protocol undecided. Decisions are recorded with a typed decider name, which is not authenticated."
     }
