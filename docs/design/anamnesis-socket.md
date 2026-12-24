@@ -15,7 +15,7 @@ Prospero uses two of #47's four read-only MCP tools. It never writes to a librar
 
 | Prospero needs | Socket call | What Prospero checks in the answer |
 |---|---|---|
-| The exact words of one passage | `library_get {ref: "lib@version/item#passage"}` | the answer is from the named library; `item.retrievable` is true; exactly one passage; `cut` is false; then the quotation must appear in it word for word |
+| The exact words of one passage | `library_get {ref: "lib@version/item#passage"}` | the answer is from the named library; `item.ref` is the pinned `lib@version/item` (not the envelope's `version`, which is the library's current state and moves on); `item.retrievable` is true; exactly one passage; `cut` is false; then the quotation must appear in it word for word |
 | Who said it, and whether it's still current | same answer, no second call | `item.class` (`original` or `derived`), `passage.speaker` (`user`, `assistant`…), `passage.branch`, and `superseded`, `sources_changed`, `derived_from_complete`, `latest_revision` |
 | Candidates to quote, while drafting | `library_search {query, limit}` | each hit carries a pinned ref; the packet itself never searches |
 

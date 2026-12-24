@@ -131,6 +131,7 @@ class LibrarySource(Source):
             except Exception as error:  # a transport fault is reported like any unreadable name
                 raise SourceError(f"{ref!r}: the library could not be reached: {error}") from error
             self._check_envelope(result, ref)
+            self._check_pin(result, ref)
             self._cache[ref] = result
         return self._cache[ref]
 
@@ -150,6 +151,19 @@ class LibrarySource(Source):
         if not isinstance(passage.get("text"), str):
             raise SourceError(f"{ref!r}: the passage has no text")
         return passage
+
+    @staticmethod
+    def _check_pin(result: dict, ref: str) -> None:
+        # The pin is read back from the item, not the envelope: #47's envelope
+        # ``version`` is the library state whose rules were applied (it moves
+        # on), while ``item.ref`` names the version actually served
+        # (claude:anamnesis, repo-native-agents-3, 2026-12-23).
+        item = result.get("item")
+        if not isinstance(item, dict) or "ref" not in item:
+            return  # no item card: _passage refuses it as unreadable
+        asked = ref.split("#", 1)[0]
+        if item["ref"] != asked:
+            raise SourceError(f"{ref!r}: the library served {item['ref']!r}, not the pinned {asked!r}")
 
     def _check_envelope(self, result: dict, asked: str) -> None:
         if not isinstance(result, dict):

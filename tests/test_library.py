@@ -41,12 +41,15 @@ ITEMS = {
 class FakeLibrary:
     """Answers like PR #47's ``Reader``; records every call it was sent."""
 
-    def __init__(self, library="orchard", superseded=()):
+    def __init__(self, library="orchard", superseded=(), now="7-abc", serve=None):
+        # ``now``: the library's current version (the envelope's). ``serve``:
+        # a version to answer with instead of the one asked for.
         self.library, self.superseded, self.calls = library, set(superseded), []
+        self.now, self.serve = now, serve
 
     def __call__(self, tool, args):
         self.calls.append((tool, args))
-        envelope = {"library": self.library, "version": "7-abc", "reader": "lane", "authority": AUTHORITY}
+        envelope = {"library": self.library, "version": self.now, "reader": "lane", "authority": AUTHORITY}
         if tool == "library_search":
             hits = [{"ref": f"{self.library}@7-abc/orchard-thread#m1", "passage": "m1",
                      "text": ITEMS["orchard-thread"][1][0][1]}]
@@ -54,7 +57,10 @@ class FakeLibrary:
         ref = args["ref"]
         item_id, passage_id = ref.split("/", 1)[1].split("#")
         klass, passages = ITEMS[item_id]
-        card = {"ref": ref.split("#")[0], "item": item_id, "class": klass, "retrievable": item_id != "hidden",
+        served = ref.split("#")[0]
+        if self.serve:
+            served = f"{self.library}@{self.serve}/{item_id}"
+        card = {"ref": served, "item": item_id, "class": klass, "retrievable": item_id != "hidden",
                 "why_not": None if item_id != "hidden" else "catalogued only: this reader may know it exists but not read it",
                 "superseded": item_id in self.superseded, "latest_revision": True, "admitted_by": "owner"}
         found = [{"passage": p, "text": t, **({"speaker": s, "branch": b} if s else {}),
@@ -89,6 +95,16 @@ class ReadTests(unittest.TestCase):
     def test_refuses_an_answer_from_another_library(self):
         lib = LibrarySource(FakeLibrary(library="vault"), "orchard")
         with self.assertRaisesRegex(SourceError, "answered by library"):
+            lib.read(ref("orchard-thread", "m1"))
+
+    def test_a_pinned_read_survives_the_library_moving_on(self):
+        lib = LibrarySource(FakeLibrary(now="8-def"), "orchard")
+        self.assertEqual(lib.read(ref("orchard-thread", "m1")),
+                         "Prune the old pear before the sap rises, not after.")
+
+    def test_refuses_an_answer_for_another_version(self):
+        lib = LibrarySource(FakeLibrary(serve="8-def"), "orchard")
+        with self.assertRaisesRegex(SourceError, "not the pinned"):
             lib.read(ref("orchard-thread", "m1"))
 
     def test_withheld_text_reports_the_librarys_reason(self):
